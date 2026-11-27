@@ -2,7 +2,7 @@
 type: guide
 title: Frontend App Shell
 created: 2026-05-15
-updated: 2026-05-15
+updated: 2026-05-16
 tags: [frontend]
 ---
 
@@ -153,59 +153,12 @@ Pages without a parent layout (rare — e.g., a standalone OAuth callback page) 
 
 ## Patterns
 
-Recurring micro-decisions in this stack. Apply them without thinking once they're internalized.
+### General Design Rules
 
-### NText props for color and weight
+Use Naive UI's layout components. Don't build layouts from divs covered in utility classes. Default to `<NFlex>` for any flex layout.   `<NSpace>` only when its needed.  No raw `<div class="flex ...">`.
 
-`<NText :depth="2|3">` for secondary / muted text. `<NText :type="primary|success|warning|error|info">` for semantic colors. `<NText strong>` for bold. These pull from the Naive theme so they stay consistent if tokens shift — and they're shorter than the Tailwind equivalent.
+No native `<form>` tags in templates. Submission is a button calling a function. Validation and field layout still go through `<NForm>` / `<NFormItem>` + VeeValidate.
 
-```vue
-<NText :depth="3">Subtle helper text</NText>
-<NText strong>Important label</NText>
-<NText type="primary">Accent eyebrow</NText>
-```
-
-Tailwind text-color classes only for non-text elements (icons, dividers) or when you genuinely need a color outside the theme tokens.
-
-### Prefer `<NFlex>` over `<NSpace>`
-
-NFlex uses native CSS gap and renders a single flex container. NSpace is the older API and wraps each child in a div. Use NFlex for all new layouts.
-
-```vue
-<NFlex vertical :size="18">
-  <NInput ... />
-  <NButton ... />
-</NFlex>
-```
-
-### Naive layout primitives, not flex divs
-
-`<NFlex>` / `<NGrid>` / `<NLayout>` family for any layout. `<div class="flex flex-col gap-4">` is div soup that bypasses the typed primitives the rest of the codebase uses.
-
-```vue
-<NFlex vertical :size="14">...</NFlex>                <!-- vertical stack -->
-<NFlex align="center" :size="12">...</NFlex>          <!-- horizontal row -->
-<NGrid :cols="3" :x-gap="12" :y-gap="12">...</NGrid>  <!-- responsive grid -->
-<NLayout has-sider>...</NLayout>                      <!-- app shell -->
-```
-
-### `<NMenu>` for sidebar / list navigation
-
-Selected state, group headings, hover styling, paddings, and indentation come from the theme. Pass `:value` for the active key and `:options` for the structure.
-
-```vue
-<NMenu v-model:value="selectedKey" :options="navOptions" />
-```
-
-Don't hand-paint nav items with `<div class="bg-surface rounded-lg">` plus a manual `selected` class — that creates an item whose highlight color may match the sider's surface color and end up invisible.
-
-### Inline one-place styles
-
-If a gradient, shadow, or any custom decoration is used on exactly one element, inline it as Tailwind arbitrary values on that element. Promote to a custom utility in `main.css` (or to a reusable component) only when there is genuine reuse.
-
-```vue
-<div class="bg-[linear-gradient(135deg,var(--color-accent),#5b3df0)] shadow-[0_6px_18px_rgba(139,92,246,0.25)]" />
-```
 
 ---
 
@@ -217,7 +170,7 @@ Styling hierarchy: **Naive UI → Tailwind → `<style scoped>`**. Start left; o
 
 - **Naive UI first.** Components, layout, AND typography belong here.
   - Visual primitives (`<NButton>`, `<NInput>`, `<NCard>`, `<NAlert>`, `<NModal>`, `<NSelect>`, `<NTable>`, `<NDropdown>`, `<NPopover>`, ...) — use the component.
-  - Layout (`<NSpace>`, `<NGrid>` + `<NGridItem>`, `<NLayout>` family, `<NDivider>`) — use Naive's layout primitives, not raw flex/grid div soup.
+  - Layout (`<NFlex>`, `<NGrid>` + `<NGridItem>`, `<NLayout>` family, `<NDivider>`) — use Naive's layout primitives, not raw flex/grid div soup.
   - Typography (`<NText>`, `<NH1>`–`<NH6>`, `<NP>`, `<NUl>`, `<NOl>`, `<NBlockquote>`, `<NCode>`) — use Naive's typography components instead of raw `<h1>` + Tailwind text utilities.
   - Theme via `themeOverrides` on the root `<NConfigProvider>` in `App.vue`. Not by writing CSS.
 
@@ -226,6 +179,20 @@ Styling hierarchy: **Naive UI → Tailwind → `<style scoped>`**. Start left; o
 - **`<style scoped>` last.** Genuinely custom design only — SVG-backed backgrounds, custom keyframes, decorative effects with no Naive or Tailwind equivalent.
 
 - **Naive UI defaults first.** Don't override spacing, radii, or sizes via `themeOverrides` unless the design explicitly demands it.
+
+### Theme ownership
+
+`src/theme.ts` is the only source of truth for design tokens: colors, fonts, radii, semantic status colors, and Naive UI theme overrides.
+
+Do not define token values in `main.css`, Tailwind `@theme`, component CSS, or duplicated constants. `main.css` is only for Tailwind import, document/root base styles, and truly global utilities.
+
+Prefer Naive UI theme overrides and Naive components for themed UI. Use Tailwind for layout, sizing, and one-off structure; do not turn Tailwind into the app's theme layer.
+
+Do not introduce project runtime CSS variables by default. If plain CSS/global CSS genuinely needs theme values, expose the minimum required variables from `theme.ts`, namespace them as `--<project-identifier>-*`, and treat them as an escape hatch rather than a parallel theme API.
+
+Tailwind `@theme` is not allowed for Naive UI theme tokens unless the user explicitly approves making Tailwind a second token surface. Avoid "sync with theme.ts" comments; synced duplication is still duplication.
+
+For custom non-Naive Vue components that need theme values, prefer Naive UI's `useThemeVars()` so the component reads the active `NConfigProvider` theme. Use project CSS variables only when plain CSS/global CSS needs access and `useThemeVars()` cannot reach it. Scoped CSS may use `var(--<project-identifier>-*)` for genuinely custom visuals, but must not hardcode theme colors such as `#8b5cf6` or `rgba(139, 92, 246, ...)`.
 
 ---
 
@@ -240,6 +207,8 @@ Pick one pattern per UI primitive and use it across every page. Inconsistency ma
 - **Buttons** — primary action lives in the same place across pages (typically bottom-right of forms, top-right of page headers). Destructive actions get the same treatment everywhere. Cancel + primary order is the same in every dialog.
 
 - **Spacing & padding** — derive from Naive UI's spacing theme. Reuse the same Tailwind tokens (`p-6`, `gap-4`, `mt-12`) across similar contexts. Don't have card A with `p-4` and card B with `p-8` for no reason.
+
+- **Typography** — one Naive UI typography component per semantic text role (page title, section heading, body, caption, muted hint, ...), styled once in `theme.ts` via `themeOverrides`. Don't sprinkle `text-sm`, `font-medium`, or custom color classes on raw `<div>` / `<span>` / `<p>` — that drift produces dozens of indistinguishable "small muted" / "bold heading" variants per page that nobody can map back to a purpose.
 
 - **Form dialogs use `<NModal preset="card">`** with three structured zones:
   - **Title** — via the `title` prop.
